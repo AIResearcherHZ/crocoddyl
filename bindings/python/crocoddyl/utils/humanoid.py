@@ -19,7 +19,7 @@ class HumanoidLocoManipulation:
         self.LH_name = left_hand
         self._fwddyn = fwddyn
         self.state = crocoddyl.StateMultibody(self.robot_model)
-        self.actuation = crocoddyl.ActuationModelFloatingBase(self.state)
+        self.actuation = crocoddyl.ActuationModelMultibody(self.state)
         self.q0 = q0
         self.x0 = np.concatenate([self.q0, np.zeros(self.state.nv)])
         self.qref = copy.deepcopy(
@@ -53,14 +53,24 @@ class HumanoidLocoManipulation:
     def createModel(
         self,
         qref=None,
-        footContacts=list(),
-        handContacts=list(),
+        footContacts=None,
+        handContacts=None,
         bodiesTarget=None,
-        handsTarget=dict(),
-        feetTarget=dict(),
+        handsTarget=None,
+        feetTarget=None,
         switch=False,
         constraint=False,
     ):
+        if footContacts is None:
+            footContacts = []
+        if handContacts is None:
+            handContacts = []
+        if bodiesTarget is None:
+            bodiesTarget = {}
+        if handsTarget is None:
+            handsTarget = {}
+        if feetTarget is None:
+            feetTarget = {}
         if self._fwddyn:
             nu = self.actuation.nu if switch is False else 0
         else:
@@ -71,27 +81,23 @@ class HumanoidLocoManipulation:
             )
         costs = crocoddyl.CostModelSum(self.state, nu)
         constraints = crocoddyl.ConstraintModelManager(self.state, nu)
-        if not switch:
-            contacts = crocoddyl.ContactModelMultiple(self.state, nu)
-        else:
-            impulses = crocoddyl.ImpulseModelMultiple(self.state)
+        contactConstraints = crocoddyl.ImplicitConstraintModelMultiple(self.state, nu)
         # Cost for body target
-        if bodiesTarget is not None:
-            for name, Mref in bodiesTarget.items():
-                frame_id = self.robot_model.getFrameId(name)
-                # Cost for target reaching: bodies
-                if isinstance(Mref, (np.ndarray, np.generic)):
-                    costs.addCost(
-                        name + "_pose",
-                        self._createFrameRotationCost(name, Mref, np.ones(3), nu),
-                        1e3,
-                    )
-                elif isinstance(Mref, pinocchio.SE3):
-                    costs.addCost(
-                        name + "_pose",
-                        self._createFramePlacementCost(name, Mref, np.ones(6), nu),
-                        1e3,
-                    )
+        for name, Mref in bodiesTarget.items():
+            frame_id = self.robot_model.getFrameId(name)
+            # Cost for target reaching: bodies
+            if isinstance(Mref, (np.ndarray, np.generic)):
+                costs.addCost(
+                    name + "_pose",
+                    self._createFrameRotationCost(name, Mref, np.ones(3), nu),
+                    1e3,
+                )
+            elif isinstance(Mref, pinocchio.SE3):
+                costs.addCost(
+                    name + "_pose",
+                    self._createFramePlacementCost(name, Mref, np.ones(6), nu),
+                    1e3,
+                )
         # Cost for self-collision, and for state and control regularization
         costs.addCost("stateLimitsCost", self._createStateLimsCost(nu), 1e3)
         costs.addCost(
@@ -103,21 +109,15 @@ class HumanoidLocoManipulation:
         for name in footContacts:
             frame_id = self.robot_model.getFrameId(name)
             Mref = pinocchio.SE3.Identity()
-            if switch is False:
-                contact = crocoddyl.ContactModel6D(
-                    self.state,
-                    frame_id,
-                    Mref,
-                    pinocchio.LOCAL_WORLD_ALIGNED,
-                    nu,
-                    np.array([0.0, 40.0]),
-                )
-                contacts.addContact(name + "_contact", contact)
-            else:
-                impulse = crocoddyl.ImpulseModel6D(
-                    self.state, frame_id, pinocchio.LOCAL_WORLD_ALIGNED
-                )
-                impulses.addImpulse(name + "_contact", impulse)
+            contact = crocoddyl.ContactModel(
+                self.state,
+                frame_id,
+                Mref,
+                pinocchio.LOCAL_WORLD_ALIGNED,
+                nu,
+                np.array([0.0, 40.0]) if not switch else np.zeros(2),
+            )
+            contactConstraints.addConstraint(name + "_contact", contact)
             # Cost for wrench cone
             costs.addCost(
                 name + "_frictionCone",
@@ -131,21 +131,15 @@ class HumanoidLocoManipulation:
         for name in handContacts:
             frame_id = self.robot_model.getFrameId(name)
             Mref = pinocchio.SE3.Identity()
-            if not switch:
-                contact = crocoddyl.ContactModel6D(
-                    self.state,
-                    frame_id,
-                    Mref,
-                    pinocchio.LOCAL_WORLD_ALIGNED,
-                    nu,
-                    np.array([0.0, 40.0]),
-                )
-                contacts.addContact(name + "_contact", contact)
-            else:
-                impulse = crocoddyl.ImpulseModel6D(
-                    self.state, frame_id, pinocchio.LOCAL_WORLD_ALIGNED
-                )
-                impulses.addImpulse(name + "_contact", impulse)
+            contact = crocoddyl.ContactModel(
+                self.state,
+                frame_id,
+                Mref,
+                pinocchio.LOCAL_WORLD_ALIGNED,
+                nu,
+                np.array([0.0, 40.0]) if not switch else np.zeros(2),
+            )
+            contactConstraints.addConstraint(name + "_contact", contact)
             # Cost for friction cone
             costs.addCost(
                 name + "_frictionCone",
@@ -193,18 +187,25 @@ class HumanoidLocoManipulation:
         # Create the differential action model
         if switch is False:
             if self._fwddyn:
-                dmodel = crocoddyl.DifferentialActionModelContactFwdDynamics(
-                    self.state, self.actuation, contacts, costs, constraints, 0.0, True
+                dynamics = crocoddyl.DynamicsModelConstrainedForward(
+                    self.state, self.actuation, contactConstraints
                 )
             else:
-                dmodel = crocoddyl.DifferentialActionModelContactInvDynamics(
-                    self.state, self.actuation, contacts, costs, constraints
+                dynamics = crocoddyl.DynamicsModelConstrainedInverse(
+                    self.state, self.actuation, contactConstraints
                 )
-            model = crocoddyl.IntegratedActionModelEuler(dmodel, self.dt)
-        else:
-            model = crocoddyl.ActionModelImpulseFwdDynamics(
-                self.state, impulses, costs, constraints, 0.0, 0.0, True
+            model = crocoddyl.IntegratedActionModelEuler(
+                dynamics,
+                costs,
+                constraints,
+                None,
+                crocoddyl.IntegratorTime(self.dt, False),
             )
+        else:
+            dynamics = crocoddyl.DynamicsModelImpulseForward(
+                self.state, contactConstraints
+            )
+            model = crocoddyl.DiscretizedActionModel(dynamics, costs, constraints)
         return model
 
     def createMonkeyBarProblem(self, RH_pose, LH_pose, RF_pose, LF_pose):
@@ -250,7 +251,7 @@ class HumanoidLocoManipulation:
             dsSwitch2 = self.createModel(handsTarget=handsTarget3, switch=True)
             models += [dsModel] * Tds + [dsSwitch2]
         # Model for leaving the bars
-        handsTermTarget = dict()
+        handsTermTarget = {}
         q0 = copy.deepcopy(self.q0)
         q0[:2] = (LF_pose.translation + RF_pose.translation)[:2] / 2
         pinocchio.forwardKinematics(self.robot_model, self.robot_data, q0)
@@ -401,7 +402,7 @@ class HumanoidLocoManipulation:
                 )
             models += [dsModel] * Tds + [dsSwitch2]
         # Model for leaving the bars
-        handsTermTarget = dict()
+        handsTermTarget = {}
         q0 = copy.deepcopy(self.q0)
         q0[:2] = (LF_pose.translation + RF_pose.translation)[:2] / 2
         pinocchio.forwardKinematics(self.robot_model, self.robot_data, q0)
@@ -540,7 +541,7 @@ class HumanoidLocoManipulation:
                 )
             models += [backflipModel] * Tflipseg + [backflipAngleModel]
         # Model for resting posture
-        handsTermTarget = dict()
+        handsTermTarget = {}
         qref = copy.deepcopy(self.qref)
         qref[:2] = (LF_pose.translation + RF_pose.translation)[:2] / 2
         pinocchio.forwardKinematics(self.robot_model, self.robot_data, qref)
@@ -548,7 +549,7 @@ class HumanoidLocoManipulation:
             frame_id = self.robot_model.getFrameId(name)
             pinocchio.updateFramePlacement(self.robot_model, self.robot_data, frame_id)
             handsTermTarget[name] = self.robot_data.oMf[frame_id]
-        bodiesTarget = dict()
+        bodiesTarget = {}
         bodiesTarget["torso_1_joint"] = np.eye(3)
         bodiesTarget["torso_2_joint"] = pinocchio.SE3(np.eye(3), qref[:3])
         models += [standModel] * Tend
@@ -571,7 +572,11 @@ class HumanoidLocoManipulation:
 
     def _createEffortRegCost(self, nu):
         residual = crocoddyl.ResidualModelJointEffort(
-            self.state, self.actuation, np.zeros(self.actuation.nu), nu, self._fwddyn
+            self.state,
+            self.actuation,
+            np.zeros(self.actuation.nu),
+            nu,
+            self._fwddyn,
         )
         return crocoddyl.CostModelResidual(self.state, residual)
 

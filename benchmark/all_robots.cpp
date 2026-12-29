@@ -57,23 +57,12 @@ void print_benchmark(RobotEENames robot) {
   std::shared_ptr<crocoddyl::IntegratedActionModelEuler> rm =
       std::static_pointer_cast<crocoddyl::IntegratedActionModelEuler>(
           runningModel);
-  if (robot.robot_name == "Talos_arm" || robot.robot_name == "Kinova_arm") {
-    std::shared_ptr<crocoddyl::DifferentialActionModelFreeFwdDynamics> dm =
-        std::static_pointer_cast<
-            crocoddyl::DifferentialActionModelFreeFwdDynamics>(
-            rm->get_differential());
-    default_state
-        << dm->get_pinocchio().referenceConfigurations[robot.reference_conf],
-        Eigen::VectorXd::Zero(state->get_nv());
-  } else {
-    std::shared_ptr<crocoddyl::DifferentialActionModelContactFwdDynamics> dm =
-        std::static_pointer_cast<
-            crocoddyl::DifferentialActionModelContactFwdDynamics>(
-            rm->get_differential());
-    default_state
-        << dm->get_pinocchio().referenceConfigurations[robot.reference_conf],
-        Eigen::VectorXd::Zero(state->get_nv());
-  }
+  std::shared_ptr<crocoddyl::DynamicsModelConstrainedForward> dynamics =
+      std::static_pointer_cast<crocoddyl::DynamicsModelConstrainedForward>(
+          rm->get_dynamics());
+  default_state << dynamics->get_pinocchio()
+                       .referenceConfigurations[robot.reference_conf],
+      Eigen::VectorXd::Zero(state->get_nv());
   Eigen::VectorXd x0(default_state);
   std::vector<std::shared_ptr<crocoddyl::ActionModelAbstract>> runningModels(
       N, runningModel);
@@ -570,8 +559,8 @@ int main() {
 
   print_benchmark(quadrupedHyQ);
 
-  // Biped icub Benchmarks
-  std::cout << "********************Biped iCub ***********************"
+  // Biped G1 Benchmarks
+  std::cout << "********************Biped G1 ***********************"
             << std::endl;
   contact_names.clear();
   contact_types.clear();
@@ -580,14 +569,13 @@ int main() {
   contact_types.push_back(crocoddyl::Contact6D);
   contact_types.push_back(crocoddyl::Contact6D);
 
-  RobotEENames bipedIcub(
-      "iCub", contact_names, contact_types,
-      EXAMPLE_ROBOT_DATA_MODEL_DIR "/icub_description/robots/icub_reduced.urdf",
-      EXAMPLE_ROBOT_DATA_MODEL_DIR "/icub_description/srdf/icub.srdf",
-      "r_wrist_yaw", "half_sitting");
-  print_benchmark(bipedIcub);
+  RobotEENames bipedG1("G1", contact_names, contact_types,
+                       EXAMPLE_ROBOT_DATA_MODEL_DIR
+                       "/g1_description/urdf/g1_29dof_rev_1_0.urdf",
+                       "right_rubber_hand", "standing");
+  print_benchmark(bipedG1);
 
-  // Biped icub Benchmarks
+  // Biped Talos Benchmarks
   std::cout << "********************Biped Talos***********************"
             << std::endl;
   contact_names.clear();

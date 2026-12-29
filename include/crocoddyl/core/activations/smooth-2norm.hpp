@@ -1,7 +1,7 @@
 ///////////////////////////////////////////////////////////////////////////////
 // BSD 3-Clause License
 //
-// Copyright (C) 2020-2025, LAAS-CNRS, Heriot-Watt University
+// Copyright (C) 2020-2026, LAAS-CNRS, Heriot-Watt University
 // Copyright note valid unless otherwise stated in individual files.
 // All rights reserved.
 ///////////////////////////////////////////////////////////////////////////////
@@ -18,8 +18,8 @@ namespace crocoddyl {
  * @brief Smooth-2Norm activation
  *
  * This activation function describes a smooth representation of a 2-norm of a
- * residual vector, i.e. \f[ \begin{equation} \sqrt{\epsilon + sum^nr_{i=0}
- * \|r_i\|^2} \end{equation} \f] where \f$\epsilon\f$ defines the smoothing
+ * residual vector, i.e. \f{equation}{ \sqrt{\epsilon + sum^nr_{i=0}
+ * \|r_i\|^2} \f} where \f$\epsilon\f$ defines the smoothing
  * factor, \f$r_i\f$ is the scalar residual for the \f$i\f$ constraints,
  * \f$nr\f$ is the dimension of the residual vector.
  *
@@ -51,12 +51,7 @@ class ActivationModelSmooth2NormTpl
    * @param[in] eps  Smoothing factor (default: 1.)
    */
   explicit ActivationModelSmooth2NormTpl(const std::size_t nr,
-                                         const Scalar eps = Scalar(1.))
-      : Base(nr), eps_(eps) {
-    if (eps < Scalar(0.)) {
-      throw_pretty("Invalid argument: " << "eps should be a positive value");
-    }
-  };
+                                         const Scalar eps = Scalar(1.));
   virtual ~ActivationModelSmooth2NormTpl() = default;
 
   /**
@@ -91,7 +86,9 @@ class ActivationModelSmooth2NormTpl
     }
 
     data->Ar = r / data->a_value;
-    data->Arr.diagonal().array() = Scalar(1) / pow(data->a_value, Scalar(3));
+    data->Arr.diagonal().array() =
+        Scalar(1.) / data->a_value -
+        r.array().square() / pow(data->a_value, Scalar(3.));
   };
 
   /**
@@ -126,6 +123,8 @@ class ActivationModelSmooth2NormTpl
 };
 
 }  // namespace crocoddyl
+
+#include "crocoddyl/core/activations/smooth-2norm.hxx"
 
 CROCODDYL_DECLARE_EXTERN_TEMPLATE_CLASS(
     crocoddyl::ActivationModelSmooth2NormTpl)

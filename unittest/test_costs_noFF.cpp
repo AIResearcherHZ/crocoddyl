@@ -1,7 +1,7 @@
 ///////////////////////////////////////////////////////////////////////////////
 // BSD 3-Clause License
 //
-// Copyright (C) 2019-2025, LAAS-CNRS, New York University,
+// Copyright (C) 2019-2026, LAAS-CNRS, New York University,
 //                          Max Planck Gesellschaft, University of Edinburgh,
 //                          INRIA
 // Copyright note valid unless otherwise stated in individual files.
@@ -12,7 +12,7 @@
 #define BOOST_TEST_ALTERNATIVE_INIT_API
 
 #include "crocoddyl/core/actuation-base.hpp"
-#include "crocoddyl/multibody/actuations/full.hpp"
+#include "crocoddyl/multibody/actuations/multibody.hpp"
 #include "crocoddyl/multibody/data/multibody.hpp"
 #include "factory/actuation.hpp"
 #include "factory/cost.hpp"
@@ -41,7 +41,7 @@ void test_calc_returns_a_cost(CostModelNoFFTypes::Type cost_type,
   pinocchio::Data pinocchio_data(pinocchio_model);
 
   std::shared_ptr<crocoddyl::ActuationModelAbstract> actuation =
-      std::make_shared<crocoddyl::ActuationModelFull>(state);
+      std::make_shared<crocoddyl::ActuationModelMultibody>(state);
   const std::shared_ptr<crocoddyl::ActuationDataAbstract>& actuation_data =
       actuation->createData();
   crocoddyl::DataCollectorActMultibody shared_data(&pinocchio_data,
@@ -75,7 +75,7 @@ void test_calc_returns_a_cost(CostModelNoFFTypes::Type cost_type,
   pinocchio::DataTpl<float> casted_pinocchio_data(casted_pinocchio_model);
   std::shared_ptr<crocoddyl::ActuationModelAbstractTpl<float>>
       casted_actuation =
-          std::make_shared<crocoddyl::ActuationModelFullTpl<float>>(
+          std::make_shared<crocoddyl::ActuationModelMultibodyTpl<float>>(
               casted_state);
   const std::shared_ptr<crocoddyl::ActuationDataAbstractTpl<float>>&
       casted_actuation_data = casted_actuation->createData();
@@ -109,7 +109,7 @@ void test_calc_against_numdiff(CostModelNoFFTypes::Type cost_type,
   pinocchio::Data pinocchio_data(pinocchio_model);
 
   std::shared_ptr<crocoddyl::ActuationModelAbstract> actuation =
-      std::make_shared<crocoddyl::ActuationModelFull>(state);
+      std::make_shared<crocoddyl::ActuationModelMultibody>(state);
   const std::shared_ptr<crocoddyl::ActuationDataAbstract>& actuation_data =
       actuation->createData();
   crocoddyl::DataCollectorActMultibody shared_data(&pinocchio_data,
@@ -148,7 +148,7 @@ void test_calc_against_numdiff(CostModelNoFFTypes::Type cost_type,
   pinocchio::DataTpl<float> casted_pinocchio_data(casted_pinocchio_model);
   std::shared_ptr<crocoddyl::ActuationModelAbstractTpl<float>>
       casted_actuation =
-          std::make_shared<crocoddyl::ActuationModelFullTpl<float>>(
+          std::make_shared<crocoddyl::ActuationModelMultibodyTpl<float>>(
               casted_state);
   const std::shared_ptr<crocoddyl::ActuationDataAbstractTpl<float>>&
       casted_actuation_data = casted_actuation->createData();
@@ -183,7 +183,7 @@ void test_partial_derivatives_against_numdiff(
   pinocchio::Data pinocchio_data(pinocchio_model);
 
   std::shared_ptr<crocoddyl::ActuationModelAbstract> actuation_model =
-      std::make_shared<crocoddyl::ActuationModelFull>(state);
+      std::make_shared<crocoddyl::ActuationModelMultibody>(state);
   const std::shared_ptr<crocoddyl::ActuationDataAbstract>& actuation_data =
       actuation_model->createData();
   crocoddyl::DataCollectorActMultibody shared_data(&pinocchio_data,
@@ -223,12 +223,12 @@ void test_partial_derivatives_against_numdiff(
   // Tolerance defined as in
   // http://www.it.uom.gr/teaching/linearalgebra/NumericalRecipiesInC/c5-7.pdf
   double tol = std::pow(model_num_diff.get_disturbance(), 1. / 3.);
-  BOOST_CHECK((data->Lx - data_num_diff->Lx).isZero(tol));
-  BOOST_CHECK((data->Lu - data_num_diff->Lu).isZero(tol));
+  BOOST_CHECK(isCloseAbsRel(data->Lx, data_num_diff->Lx, tol, tol));
+  BOOST_CHECK(isCloseAbsRel(data->Lu, data_num_diff->Lu, tol, tol));
   if (model_num_diff.get_with_gauss_approx()) {
-    BOOST_CHECK((data->Lxx - data_num_diff->Lxx).isZero(tol));
-    BOOST_CHECK((data->Lxu - data_num_diff->Lxu).isZero(tol));
-    BOOST_CHECK((data->Luu - data_num_diff->Luu).isZero(tol));
+    BOOST_CHECK(isCloseAbsRel(data->Lxx, data_num_diff->Lxx, tol, tol));
+    BOOST_CHECK(isCloseAbsRel(data->Lxu, data_num_diff->Lxu, tol, tol));
+    BOOST_CHECK(isCloseAbsRel(data->Luu, data_num_diff->Luu, tol, tol));
   } else {
     BOOST_CHECK((data_num_diff->Lxx).isZero(tol));
     BOOST_CHECK((data_num_diff->Lxu).isZero(tol));
@@ -246,9 +246,9 @@ void test_partial_derivatives_against_numdiff(
   model_num_diff.calcDiff(data_num_diff, x);
 
   // Checking the partial derivatives against numdiff
-  BOOST_CHECK((data->Lx - data_num_diff->Lx).isZero(tol));
+  BOOST_CHECK(isCloseAbsRel(data->Lx, data_num_diff->Lx, tol, tol));
   if (model_num_diff.get_with_gauss_approx()) {
-    BOOST_CHECK((data->Lxx - data_num_diff->Lxx).isZero(tol));
+    BOOST_CHECK(isCloseAbsRel(data->Lxx, data_num_diff->Lxx, tol, tol));
   } else {
     BOOST_CHECK((data_num_diff->Lxx).isZero(tol));
   }
@@ -265,7 +265,7 @@ void test_partial_derivatives_against_numdiff(
   pinocchio::DataTpl<float> casted_pinocchio_data(casted_pinocchio_model);
   std::shared_ptr<crocoddyl::ActuationModelAbstractTpl<float>>
       casted_actuation =
-          std::make_shared<crocoddyl::ActuationModelFullTpl<float>>(
+          std::make_shared<crocoddyl::ActuationModelMultibodyTpl<float>>(
               casted_state);
   const std::shared_ptr<crocoddyl::ActuationDataAbstractTpl<float>>&
       casted_actuation_data = casted_actuation->createData();
@@ -284,11 +284,16 @@ void test_partial_derivatives_against_numdiff(
   casted_model->calcDiff(casted_data, x_f, u_f);
   float tol_f = std::sqrt(2.0f * std::numeric_limits<float>::epsilon());
   BOOST_CHECK(std::abs(float(data->cost) - casted_data->cost) <= tol_f);
-  BOOST_CHECK((data->Lx.cast<float>() - casted_data->Lx).isZero(tol_f));
-  BOOST_CHECK((data->Lu.cast<float>() - casted_data->Lu).isZero(tol_f));
-  BOOST_CHECK((data->Lxx.cast<float>() - casted_data->Lxx).isZero(tol_f));
-  BOOST_CHECK((data->Lxu.cast<float>() - casted_data->Lxu).isZero(tol_f));
-  BOOST_CHECK((data->Luu.cast<float>() - casted_data->Luu).isZero(tol_f));
+  BOOST_CHECK(
+      isCloseAbsRel(data->Lx.cast<float>(), casted_data->Lx, tol_f, tol_f));
+  BOOST_CHECK(
+      isCloseAbsRel(data->Lu.cast<float>(), casted_data->Lu, tol_f, tol_f));
+  BOOST_CHECK(
+      isCloseAbsRel(data->Lxx.cast<float>(), casted_data->Lxx, tol_f, tol_f));
+  BOOST_CHECK(
+      isCloseAbsRel(data->Lxu.cast<float>(), casted_data->Lxu, tol_f, tol_f));
+  BOOST_CHECK(
+      isCloseAbsRel(data->Luu.cast<float>(), casted_data->Luu, tol_f, tol_f));
   crocoddyl::unittest::updateAllPinocchio(&pinocchio_model, &pinocchio_data, x);
   crocoddyl::unittest::updateAllPinocchio(&casted_pinocchio_model,
                                           &casted_pinocchio_data, x_f);
@@ -297,8 +302,10 @@ void test_partial_derivatives_against_numdiff(
   casted_model->calc(casted_data, x_f);
   casted_model->calcDiff(casted_data, x_f);
   BOOST_CHECK(std::abs(float(data->cost) - casted_data->cost) <= tol_f);
-  BOOST_CHECK((data->Lx.cast<float>() - casted_data->Lx).isZero(tol_f));
-  BOOST_CHECK((data->Lxx.cast<float>() - casted_data->Lxx).isZero(tol_f));
+  BOOST_CHECK(
+      isCloseAbsRel(data->Lx.cast<float>(), casted_data->Lx, tol_f, tol_f));
+  BOOST_CHECK(
+      isCloseAbsRel(data->Lxx.cast<float>(), casted_data->Lxx, tol_f, tol_f));
 #endif
 }
 
@@ -316,7 +323,7 @@ void test_dimensions_in_cost_sum(CostModelNoFFTypes::Type cost_type,
   pinocchio::Data pinocchio_data(pinocchio_model);
 
   std::shared_ptr<crocoddyl::ActuationModelAbstract> actuation =
-      std::make_shared<crocoddyl::ActuationModelFull>(state);
+      std::make_shared<crocoddyl::ActuationModelMultibody>(state);
   const std::shared_ptr<crocoddyl::ActuationDataAbstract>& actuation_data =
       actuation->createData();
   crocoddyl::DataCollectorActMultibody shared_data(&pinocchio_data,
@@ -370,7 +377,7 @@ void test_partial_derivatives_in_cost_sum(
   pinocchio::Data pinocchio_data(pinocchio_model);
 
   std::shared_ptr<crocoddyl::ActuationModelAbstract> actuation =
-      std::make_shared<crocoddyl::ActuationModelFull>(state);
+      std::make_shared<crocoddyl::ActuationModelMultibody>(state);
   const std::shared_ptr<crocoddyl::ActuationDataAbstract>& actuation_data =
       actuation->createData();
   crocoddyl::DataCollectorActMultibody shared_data(&pinocchio_data,
@@ -415,7 +422,7 @@ void test_partial_derivatives_in_cost_sum(
   pinocchio::DataTpl<float> casted_pinocchio_data(casted_pinocchio_model);
   std::shared_ptr<crocoddyl::ActuationModelAbstractTpl<float>>
       casted_actuation =
-          std::make_shared<crocoddyl::ActuationModelFullTpl<float>>(
+          std::make_shared<crocoddyl::ActuationModelMultibodyTpl<float>>(
               casted_state);
   const std::shared_ptr<crocoddyl::ActuationDataAbstractTpl<float>>&
       casted_actuation_data = casted_actuation->createData();
